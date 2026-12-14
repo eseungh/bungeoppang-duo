@@ -8,6 +8,21 @@ final class GameViewModel {
     private(set) var engine: TycoonEngine
     var compactTab: CompactTab = .grill
     var isShopSheetPresented: Bool = false
+    var isProgressionSheetPresented: Bool = false
+    var currentPosture: FoldPosture = .closed
+    var simulatedPosture: FoldPosture? = nil
+
+    let feedback = FeedbackManager()
+
+    var isSoundEnabled: Bool {
+        get { feedback.isSoundEnabled }
+        set { feedback.isSoundEnabled = newValue }
+    }
+
+    var isHapticsEnabled: Bool {
+        get { feedback.isHapticsEnabled }
+        set { feedback.isHapticsEnabled = newValue }
+    }
 
     private var timer: Timer?
     private let saveKey = "bungeoppang_duo_save_v1"
@@ -39,6 +54,7 @@ final class GameViewModel {
 
     func startShift() {
         engine.startShift()
+        flushFeedback()
         compactTab = .grill
         startLoop()
     }
@@ -51,34 +67,80 @@ final class GameViewModel {
 
     func tapMold(id: Int) {
         engine.tapMold(id: id)
+        flushFeedback()
     }
 
     func selectFilling(_ filling: Filling) {
         engine.selectFilling(filling)
     }
 
+    func selectStage(_ stage: StallStage) {
+        engine.selectStage(stage)
+        flushFeedback()
+        save()
+    }
+
     func pourAllEmptyMolds() {
         engine.pourAllEmptyMolds()
+        flushFeedback()
     }
 
     func flipAllReadyMolds() {
-        engine.flipAllReadyMolds()
+        _ = engine.flipAllReadyMolds(viaHinge: false)
+        flushFeedback()
+    }
+
+    /// 힌지/폴드 액션으로 익은 붕어빵을 한 번에 뒤집습니다.
+    func triggerHingeFlip() {
+        let flipped = engine.flipAllReadyMolds(viaHinge: true)
+        if flipped == 0 {
+            feedback.play(.pour)
+        } else {
+            flushFeedback()
+            save()
+        }
+    }
+
+    /// 실제 기기 힌지가 없을 때(또는 시뮬레이터) 접힘/반접힘/펼침 포즈를 순환 테스트합니다.
+    func cycleSimulatedPosture() {
+        switch currentPosture {
+        case .closed:
+            simulatedPosture = .halfFolded
+        case .halfFolded:
+            simulatedPosture = .flat
+        case .flat:
+            simulatedPosture = nil
+        }
+        feedback.play(.flip)
+    }
+
+    func handlePostureChanged(_ newPosture: FoldPosture) {
+        let previous = currentPosture
+        currentPosture = newPosture
+
+        // 반접힘에서 펼침으로 열면 "붕어빵 철판 뚜껑 열기 + 뒤집기" 인터랙션 발동!
+        if previous == .halfFolded && newPosture == .flat {
+            triggerHingeFlip()
+        }
     }
 
     func serveCustomer(id: UUID) {
         engine.serveCustomer(id: id)
+        flushFeedback()
     }
 
     func purchaseUpgrade(_ kind: UpgradeKind) {
         if engine.purchaseUpgrade(kind) {
             save()
         }
+        flushFeedback()
     }
 
     func unlockFilling(_ filling: Filling) {
         if engine.unlockFilling(filling) {
             save()
         }
+        flushFeedback()
     }
 
     func resetAllProgress() {
@@ -100,12 +162,19 @@ final class GameViewModel {
                 }
 
                 self.engine.advance(by: 0.1)
+                self.flushFeedback()
 
                 if wasOpen, case .daySummary = self.engine.shiftPhase {
                     self.stopLoop()
                     self.save()
                 }
             }
+        }
+    }
+
+    private func flushFeedback() {
+        for cue in engine.drainFeedback() {
+            feedback.play(cue)
         }
     }
 

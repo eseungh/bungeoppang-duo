@@ -117,4 +117,53 @@ final class TycoonEngineTests: XCTestCase {
             XCTFail("Expected auto-assistant to flip ready mold")
         }
     }
+
+    func testHingeFlipUnlocksAchievementAndEmitsFeedback() {
+        var rng = SeededGenerator(seed: 123)
+        var engine = TycoonEngine(saveData: PersistentSaveData(coins: 0, day: 1))
+        engine.startShift(using: &rng)
+
+        engine.tapMold(id: 0)
+        engine.tapMold(id: 0)
+        engine.advance(by: 3.5, using: &rng)
+
+        let flipped = engine.flipAllReadyMolds(viaHinge: true)
+        XCTAssertEqual(flipped, 1)
+        XCTAssertEqual(engine.hingeFlipCount, 1)
+        XCTAssertTrue(engine.isAchievementUnlocked(.hingeFlipMaster))
+
+        let cues = engine.drainFeedback()
+        XCTAssertTrue(cues.contains(.hingeFlip))
+        XCTAssertTrue(cues.contains(.achievement))
+    }
+
+    func testStageUnlockDependsOnTotalServed() {
+        var engine = TycoonEngine(saveData: PersistentSaveData(coins: 0, day: 1, totalServedAllTime: 10))
+        XCTAssertFalse(engine.isStageUnlocked(.university))
+
+        engine = TycoonEngine(saveData: PersistentSaveData(coins: 0, day: 2, totalServedAllTime: 20))
+        XCTAssertTrue(engine.isStageUnlocked(.university))
+        engine.selectStage(.university)
+        XCTAssertEqual(engine.currentStage, .university)
+    }
+
+    func testLegacySaveDecodingDefaultsNewFields() throws {
+        let legacyJSON = """
+        {
+          "coins": 5000,
+          "day": 3,
+          "bestDayRevenue": 9000,
+          "reputation": 4.2,
+          "totalServedAllTime": 18,
+          "unlockedFillings": ["redBean", "custard"],
+          "upgradeLevels": {"extraMold": 1}
+        }
+        """.data(using: .utf8)!
+
+        let decoded = try JSONDecoder().decode(PersistentSaveData.self, from: legacyJSON)
+        XCTAssertEqual(decoded.coins, 5000)
+        XCTAssertEqual(decoded.currentStage, .neighborhood)
+        XCTAssertTrue(decoded.unlockedAchievements.isEmpty)
+        XCTAssertEqual(decoded.hingeFlipCount, 0)
+    }
 }

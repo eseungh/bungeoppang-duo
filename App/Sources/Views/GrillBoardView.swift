@@ -72,12 +72,12 @@ struct GrillBoardView: View {
     }
 
     private var quickActionsBar: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Button {
                 viewModel.pourAllEmptyMolds()
             } label: {
-                Label("반죽/속 일괄", systemImage: "drop.fill")
-                    .font(.subheadline.weight(.bold))
+                Label("일괄", systemImage: "drop.fill")
+                    .font(.caption.weight(.bold))
                     .foregroundStyle(StallTheme.ink)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
@@ -88,14 +88,27 @@ struct GrillBoardView: View {
             Button {
                 viewModel.flipAllReadyMolds()
             } label: {
-                Label("모두 뒤집기", systemImage: "arrow.triangle.2.circlepath")
-                    .font(.subheadline.weight(.bold))
+                Label("뒤집기", systemImage: "arrow.triangle.2.circlepath")
+                    .font(.caption.weight(.bold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
                     .background(StallTheme.crispyAmber, in: RoundedRectangle(cornerRadius: 14))
             }
             .buttonStyle(.plain)
+
+            Button {
+                viewModel.triggerHingeFlip()
+            } label: {
+                Label("폴드", systemImage: "rectangle.split.2x1.fill")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(StallTheme.ironDark, in: RoundedRectangle(cornerRadius: 14))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("폴드 힌지 액션으로 뒤집기")
         }
     }
 }

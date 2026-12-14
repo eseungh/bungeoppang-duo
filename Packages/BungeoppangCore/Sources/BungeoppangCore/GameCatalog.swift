@@ -30,19 +30,44 @@ public enum GameCatalog {
         CustomerPersona(name: "야근 개발자", emoji: "👨‍💻", patienceRange: 23...31, countRange: 2...4)
     ]
 
+    public static func favoriteFilling(for personaName: String) -> Filling {
+        switch personaName {
+        case "하교길 학생": return .custard
+        case "퇴근 직장인": return .redBean
+        case "동네 할머니": return .redBean
+        case "산책 커플": return .pizza
+        case "겨울 러너": return .sweetPotato
+        case "야근 개발자": return .pizza
+        default: return .redBean
+        }
+    }
+
     public static func makeCustomer(
         day: Int,
+        stage: StallStage = .neighborhood,
         unlockedFillings: [Filling],
+        regularProgress: [String: RegularCustomerProgress] = [:],
         using generator: inout some RandomNumberGenerator
     ) -> CustomerOrder {
         let persona = personas.randomElement(using: &generator) ?? personas[0]
-        let filling = unlockedFillings.randomElement(using: &generator) ?? .redBean
+        let progress = regularProgress[persona.name]
+        let heartLevel = progress?.heartLevel ?? 1
+        let isRegular = progress?.isVIP ?? false
+
+        let fav = favoriteFilling(for: persona.name)
+        let filling: Filling
+        if isRegular, unlockedFillings.contains(fav), Double.random(in: 0...1, using: &generator) < 0.65 {
+            filling = fav
+        } else {
+            filling = unlockedFillings.randomElement(using: &generator) ?? .redBean
+        }
 
         let daySpeedBonus = min(6.0, Double(day - 1) * 0.6)
         let rawPatience = Double.random(in: persona.patienceRange, using: &generator)
-        let patience = max(14.0, rawPatience - daySpeedBonus)
+        let regularPatienceBonus = Double(heartLevel - 1) * 1.5
+        let patience = max(14.0, rawPatience - daySpeedBonus + regularPatienceBonus)
 
-        let maxCountBoost = day >= 3 ? 1 : 0
+        let maxCountBoost = (day >= 3 ? 1 : 0) + stage.extraOrderCountBonus
         let count = Int.random(
             in: persona.countRange.lowerBound...(persona.countRange.upperBound + maxCountBoost),
             using: &generator
@@ -53,7 +78,9 @@ public enum GameCatalog {
             personaEmoji: persona.emoji,
             filling: filling,
             requestedCount: count,
-            maxPatience: patience
+            maxPatience: patience,
+            isRegular: isRegular,
+            regularHeartLevel: heartLevel
         )
     }
 }

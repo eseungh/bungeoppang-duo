@@ -125,6 +125,8 @@ public struct CustomerOrder: Identifiable, Equatable, Sendable {
     public var deliveredCount: Int
     public let maxPatience: Double
     public var remainingPatience: Double
+    public let isRegular: Bool
+    public let regularHeartLevel: Int
 
     public init(
         id: UUID = UUID(),
@@ -134,7 +136,9 @@ public struct CustomerOrder: Identifiable, Equatable, Sendable {
         requestedCount: Int,
         deliveredCount: Int = 0,
         maxPatience: Double,
-        remainingPatience: Double? = nil
+        remainingPatience: Double? = nil,
+        isRegular: Bool = false,
+        regularHeartLevel: Int = 1
     ) {
         self.id = id
         self.personaName = personaName
@@ -144,6 +148,8 @@ public struct CustomerOrder: Identifiable, Equatable, Sendable {
         self.deliveredCount = deliveredCount
         self.maxPatience = maxPatience
         self.remainingPatience = remainingPatience ?? maxPatience
+        self.isRegular = isRegular
+        self.regularHeartLevel = regularHeartLevel
     }
 
     public var remainingCount: Int {
@@ -281,6 +287,10 @@ public struct PersistentSaveData: Codable, Equatable, Sendable {
     public var totalServedAllTime: Int
     public var unlockedFillings: [Filling]
     public var upgradeLevels: [UpgradeKind: Int]
+    public var currentStage: StallStage
+    public var regularProgress: [String: RegularCustomerProgress]
+    public var unlockedAchievements: [AchievementID]
+    public var hingeFlipCount: Int
 
     public init(
         coins: Int = 3000,
@@ -289,7 +299,11 @@ public struct PersistentSaveData: Codable, Equatable, Sendable {
         reputation: Double = 3.0,
         totalServedAllTime: Int = 0,
         unlockedFillings: [Filling] = [.redBean],
-        upgradeLevels: [UpgradeKind: Int] = [:]
+        upgradeLevels: [UpgradeKind: Int] = [:],
+        currentStage: StallStage = .neighborhood,
+        regularProgress: [String: RegularCustomerProgress] = [:],
+        unlockedAchievements: [AchievementID] = [],
+        hingeFlipCount: Int = 0
     ) {
         self.coins = coins
         self.day = day
@@ -298,5 +312,24 @@ public struct PersistentSaveData: Codable, Equatable, Sendable {
         self.totalServedAllTime = totalServedAllTime
         self.unlockedFillings = unlockedFillings
         self.upgradeLevels = upgradeLevels
+        self.currentStage = currentStage
+        self.regularProgress = regularProgress
+        self.unlockedAchievements = unlockedAchievements
+        self.hingeFlipCount = hingeFlipCount
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.coins = try container.decodeIfPresent(Int.self, forKey: .coins) ?? 3000
+        self.day = try container.decodeIfPresent(Int.self, forKey: .day) ?? 1
+        self.bestDayRevenue = try container.decodeIfPresent(Int.self, forKey: .bestDayRevenue) ?? 0
+        self.reputation = try container.decodeIfPresent(Double.self, forKey: .reputation) ?? 3.0
+        self.totalServedAllTime = try container.decodeIfPresent(Int.self, forKey: .totalServedAllTime) ?? 0
+        self.unlockedFillings = try container.decodeIfPresent([Filling].self, forKey: .unlockedFillings) ?? [.redBean]
+        self.upgradeLevels = try container.decodeIfPresent([UpgradeKind: Int].self, forKey: .upgradeLevels) ?? [:]
+        self.currentStage = try container.decodeIfPresent(StallStage.self, forKey: .currentStage) ?? .neighborhood
+        self.regularProgress = try container.decodeIfPresent([String: RegularCustomerProgress].self, forKey: .regularProgress) ?? [:]
+        self.unlockedAchievements = try container.decodeIfPresent([AchievementID].self, forKey: .unlockedAchievements) ?? []
+        self.hingeFlipCount = try container.decodeIfPresent(Int.self, forKey: .hingeFlipCount) ?? 0
     }
 }

@@ -84,9 +84,19 @@ private struct CustomerOrderCard: View {
                         .background(StallTheme.surfaceMuted.opacity(0.7), in: Circle())
 
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(order.personaName)
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(StallTheme.ink)
+                        HStack(spacing: 5) {
+                            Text(order.personaName)
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(StallTheme.ink)
+                            if order.isRegular {
+                                Text("♥\(order.regularHeartLevel)")
+                                    .font(.caption2.weight(.heavy))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 2)
+                                    .background(StallTheme.accentRed, in: Capsule())
+                            }
+                        }
                         HStack(spacing: 4) {
                             Text(order.filling.emoji)
                             Text("\(order.filling.displayName) \(order.remainingCount)마리")

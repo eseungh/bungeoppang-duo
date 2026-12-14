@@ -8,6 +8,10 @@ public struct TycoonEngine: Sendable {
     public private(set) var totalServedAllTime: Int
     public private(set) var unlockedFillings: [Filling]
     public private(set) var upgradeLevels: [UpgradeKind: Int]
+    public private(set) var currentStage: StallStage
+    public private(set) var regularProgress: [String: RegularCustomerProgress]
+    public private(set) var unlockedAchievements: [AchievementID]
+    public private(set) var hingeFlipCount: Int
 
     public var selectedFilling: Filling = .redBean
     public private(set) var molds: [MoldSlot] = []
@@ -26,6 +30,7 @@ public struct TycoonEngine: Sendable {
     public private(set) var todayBurnt: Int = 0
 
     public private(set) var lastEvent: GameEvent?
+    private var feedbackQueue: [FeedbackCue] = []
 
     private var spawnCooldown: Double = 2.0
     private var autoFlipTimer: Double = 0.0
@@ -38,8 +43,18 @@ public struct TycoonEngine: Sendable {
         self.totalServedAllTime = saveData.totalServedAllTime
         self.unlockedFillings = saveData.unlockedFillings.isEmpty ? [.redBean] : saveData.unlockedFillings
         self.upgradeLevels = saveData.upgradeLevels
+        self.currentStage = saveData.currentStage
+        self.regularProgress = saveData.regularProgress
+        self.unlockedAchievements = saveData.unlockedAchievements
+        self.hingeFlipCount = saveData.hingeFlipCount
         self.selectedFilling = self.unlockedFillings.first ?? .redBean
         rebuildMolds()
+    }
+
+    public mutating func drainFeedback() -> [FeedbackCue] {
+        let cues = feedbackQueue
+        feedbackQueue.removeAll(keepingCapacity: true)
+        return cues
     }
 
     public var totalRackCount: Int {
@@ -74,6 +89,34 @@ public struct TycoonEngine: Sendable {
         unlockedFillings.contains(filling)
     }
 
+    public func isStageUnlocked(_ stage: StallStage) -> Bool {
+        totalServedAllTime >= stage.requiredTotalServed
+    }
+
+    public func isAchievementUnlocked(_ id: AchievementID) -> Bool {
+        unlockedAchievements.contains(id)
+    }
+
+    public func sortedRegulars() -> [RegularCustomerProgress] {
+        regularProgress.values.sorted {
+            if $0.servedCount == $1.servedCount {
+                return $0.personaName < $1.personaName
+            }
+            return $0.servedCount > $1.servedCount
+        }
+    }
+
+    public mutating func selectStage(_ stage: StallStage) {
+        guard isStageUnlocked(stage) else {
+            emit("\(stage.title)은(는) 누적 \(stage.requiredTotalServed)마리 판매 시 해금됩니다.", positive: false)
+            feedbackQueue.append(.error)
+            return
+        }
+        currentStage = stage
+        emit("\(stage.emoji) \(stage.title) 영업지 선택!", positive: true)
+        feedbackQueue.append(.upgrade)
+    }
+
     public mutating func selectFilling(_ filling: Filling) {
         guard isUnlocked(filling) else { return }
         selectedFilling = filling
@@ -100,10 +143,9 @@ public struct TycoonEngine: Sendable {
         spawnCooldown = 2.5
         autoFlipTimer = 0.0
 
-        // Start with 2 eager customers so the counter feels alive right away.
-        customers.append(GameCatalog.makeCustomer(day: day, unlockedFillings: unlockedFillings, using: &generator))
-        customers.append(GameCatalog.makeCustomer(day: day, unlockedFillings: unlockedFillings, using: &generator))
-        emit("DAY \(day) 영업 시작! 첫 손님이 기다리고 있어요.", positive: true)
+        customers.append(makeNextCustomer(using: &generator))
+        customers.append(makeNextCustomer(using: &generator))
+        emit("\(currentStage.emoji) \(currentStage.title) · DAY \(day) 영업 시작!", positive: true)
     }
 
     public mutating func returnToIdle() {
@@ -140,14 +182,16 @@ public struct TycoonEngine: Sendable {
         switch molds[index].state {
         case .empty:
             molds[index].state = .batterPoured
+            feedbackQueue.append(.pour)
         case .batterPoured:
             molds[index].state = .cookingFront(filling: selectedFilling, progress: 0)
+            feedbackQueue.append(.fill)
         case .cookingFront:
-            // Tapping while cooking doesn't break anything; wait until golden flip edge.
             break
         case let .readyToFlip(filling, _):
             molds[index].state = .cookingBack(filling: filling, progress: 0)
             emit("\(filling.displayName) 붕어빵 뒤집기 성공!", positive: true)
+            feedbackQueue.append(.flip)
         case .cookingBack:
             break
         case let .goldenReady(filling, _):
@@ -157,12 +201,15 @@ public struct TycoonEngine: Sendable {
                 rack[filling, default: 0] += 1
                 molds[index].state = .empty
                 emit("\(filling.displayName) 붕어빵을 보온대에 올렸어요.", positive: true)
+                feedbackQueue.append(.flip)
             } else {
                 emit("보온대가 가득 찼어요! 먼저 손님께 전달하세요.", positive: false)
+                feedbackQueue.append(.error)
             }
         case let .burnt(filling):
             molds[index].state = .empty
             emit("탄 \(filling.displayName) 붕어빵을 정리했어요.", positive: false)
+            feedbackQueue.append(.pour)
         }
     }
 
@@ -180,11 +227,13 @@ public struct TycoonEngine: Sendable {
         }
         if poured > 0 {
             emit("빈 틀 \(poured)칸 일괄 작업 완료!", positive: true)
+            feedbackQueue.append(.fill)
         }
     }
 
-    public mutating func flipAllReadyMolds() {
-        guard case .open = shiftPhase else { return }
+    @discardableResult
+    public mutating func flipAllReadyMolds(viaHinge: Bool = false) -> Int {
+        guard case .open = shiftPhase else { return 0 }
         var flipped = 0
         for idx in molds.indices {
             if case let .readyToFlip(filling, _) = molds[idx].state {
@@ -193,8 +242,17 @@ public struct TycoonEngine: Sendable {
             }
         }
         if flipped > 0 {
-            emit("한 번에 \(flipped)마리 뒤집기!", positive: true)
+            if viaHinge {
+                hingeFlipCount += 1
+                emit("폴드 힌지 액션! \(flipped)마리 동시 뒤집기!", positive: true)
+                feedbackQueue.append(.hingeFlip)
+                evaluateAchievements()
+            } else {
+                emit("한 번에 \(flipped)마리 뒤집기!", positive: true)
+                feedbackQueue.append(.flip)
+            }
         }
+        return flipped
     }
 
     public mutating func serveCustomer(id: UUID) {
@@ -203,6 +261,7 @@ public struct TycoonEngine: Sendable {
         let filling = customers[index].filling
         guard rack[filling, default: 0] > 0 else {
             emit("\(filling.displayName) 붕어빵이 보온대에 없어요.", positive: false)
+            feedbackQueue.append(.error)
             return
         }
 
@@ -217,6 +276,7 @@ public struct TycoonEngine: Sendable {
         let cost = kind.cost(forCurrentLevel: level)
         guard coins >= cost else {
             emit("코인이 부족합니다 (\(cost)원 필요)", positive: false)
+            feedbackQueue.append(.error)
             return false
         }
 
@@ -226,6 +286,8 @@ public struct TycoonEngine: Sendable {
             rebuildMolds()
         }
         emit("\(kind.title) Lv.\(level + 1) 업그레이드 완료!", positive: true)
+        feedbackQueue.append(.upgrade)
+        evaluateAchievements()
         return true
     }
 
@@ -234,12 +296,15 @@ public struct TycoonEngine: Sendable {
         let cost = filling.unlockCost
         guard coins >= cost else {
             emit("코인이 부족합니다 (\(cost)원 필요)", positive: false)
+            feedbackQueue.append(.error)
             return false
         }
         coins -= cost
         unlockedFillings.append(filling)
         selectedFilling = filling
         emit("새 메뉴 '\(filling.displayName) 붕어빵' 해금!", positive: true)
+        feedbackQueue.append(.upgrade)
+        evaluateAchievements()
         return true
     }
 
@@ -251,11 +316,25 @@ public struct TycoonEngine: Sendable {
             reputation: reputation,
             totalServedAllTime: totalServedAllTime,
             unlockedFillings: unlockedFillings,
-            upgradeLevels: upgradeLevels
+            upgradeLevels: upgradeLevels,
+            currentStage: currentStage,
+            regularProgress: regularProgress,
+            unlockedAchievements: unlockedAchievements,
+            hingeFlipCount: hingeFlipCount
         )
     }
 
     // MARK: - Private Simulation Helpers
+
+    private func makeNextCustomer(using generator: inout some RandomNumberGenerator) -> CustomerOrder {
+        GameCatalog.makeCustomer(
+            day: day,
+            stage: currentStage,
+            unlockedFillings: unlockedFillings,
+            regularProgress: regularProgress,
+            using: &generator
+        )
+    }
 
     private mutating func rebuildMolds() {
         let targetCount = moldCount
@@ -265,10 +344,6 @@ public struct TycoonEngine: Sendable {
             }
         } else if molds.count > targetCount {
             molds = Array(molds.prefix(targetCount))
-        }
-        for idx in molds.indices where case .open = shiftPhase {
-            // Preserve live cooking state when adding a mold during open shift.
-            _ = idx
         }
         if case .idle = shiftPhase {
             molds = (0..<targetCount).map { MoldSlot(id: $0, state: .empty) }
@@ -331,6 +406,7 @@ public struct TycoonEngine: Sendable {
             combo = 0
             reputation = max(1.0, reputation - 0.12)
             emit("\(lost.personaName) 손님이 기다리다 떠났어요...", positive: false)
+            feedbackQueue.append(.customerLost)
         }
     }
 
@@ -344,6 +420,7 @@ public struct TycoonEngine: Sendable {
            case let .readyToFlip(filling, _) = molds[index].state {
             molds[index].state = .cookingBack(filling: filling, progress: 0)
             emit("알바생이 \(filling.displayName) 붕어빵을 뒤집었어요!", positive: true)
+            feedbackQueue.append(.flip)
         }
     }
 
@@ -352,10 +429,11 @@ public struct TycoonEngine: Sendable {
         guard spawnCooldown <= 0 else { return }
 
         if customers.count < GameCatalog.maxQueueSize {
-            customers.append(GameCatalog.makeCustomer(day: day, unlockedFillings: unlockedFillings, using: &generator))
+            customers.append(makeNextCustomer(using: &generator))
         }
-        let baseInterval = max(4.2, 8.2 - Double(day - 1) * 0.45)
-        spawnCooldown = Double.random(in: (baseInterval - 1.2)...(baseInterval + 1.2), using: &generator)
+        let rawInterval = max(4.2, 8.2 - Double(day - 1) * 0.45) / currentStage.spawnSpeedMultiplier
+        let baseInterval = max(3.4, rawInterval)
+        spawnCooldown = Double.random(in: (baseInterval - 1.0)...(baseInterval + 1.0), using: &generator)
     }
 
     private mutating func tryAutoDeliverFromRack() {
@@ -382,13 +460,17 @@ public struct TycoonEngine: Sendable {
     }
 
     private mutating func applyServe(toCustomerAt index: Int, filling: Filling) {
+        let customer = customers[index]
         let base = price(for: filling)
         combo += 1
         maxComboToday = max(maxComboToday, combo)
 
-        let patienceBonus = customers[index].patienceFraction > 0.55 ? 300 : 100
-        let comboBonus = min(600, max(0, (combo - 1) * 80))
-        let tip = patienceBonus + comboBonus
+        let regularProfile = regularProgress[customer.personaName]
+        let regularMultiplier = regularProfile?.tipMultiplier ?? 1.0
+
+        let patienceBonus = customer.patienceFraction > 0.55 ? 300.0 : 100.0
+        let comboBonus = Double(min(600, max(0, (combo - 1) * 80)))
+        let tip = Int(((patienceBonus + comboBonus) * currentStage.tipMultiplier * regularMultiplier).rounded())
 
         coins += base + tip
         todayRevenue += base
@@ -398,12 +480,62 @@ public struct TycoonEngine: Sendable {
         reputation = min(5.0, reputation + 0.03)
 
         customers[index].deliveredCount += 1
-        let name = customers[index].personaName
+        let name = customer.personaName
+
         if customers[index].isComplete {
+            let emoji = customer.personaEmoji
             customers.remove(at: index)
+            recordRegularServe(name: name, emoji: emoji)
             emit("\(name) 주문 완료! +\(base + tip)원 (콤보 x\(combo))", positive: true)
         } else {
             emit("\(filling.displayName) 전달 +\(base + tip)원", positive: true)
+        }
+
+        if combo > 0 && combo % 5 == 0 {
+            feedbackQueue.append(.combo(combo))
+        } else {
+            feedbackQueue.append(.serve)
+        }
+
+        evaluateAchievements()
+    }
+
+    private mutating func recordRegularServe(name: String, emoji: String) {
+        let existing = regularProgress[name] ?? RegularCustomerProgress(
+            personaName: name,
+            personaEmoji: emoji,
+            favoriteFilling: GameCatalog.favoriteFilling(for: name),
+            servedCount: 0
+        )
+        let oldLevel = existing.heartLevel
+        var updated = existing
+        updated.servedCount += 1
+        regularProgress[name] = updated
+
+        if updated.heartLevel > oldLevel {
+            emit("단골 레벨업! \(emoji) \(name) ♥ Lv.\(updated.heartLevel)", positive: true)
+        }
+    }
+
+    private mutating func evaluateAchievements() {
+        let checks: [(AchievementID, Bool)] = [
+            (.firstServe, totalServedAllTime >= 1),
+            (.combo5, max(combo, maxComboToday) >= 5),
+            (.combo10, max(combo, maxComboToday) >= 10),
+            (.served25, totalServedAllTime >= 25),
+            (.served100, totalServedAllTime >= 100),
+            (.allFillings, unlockedFillings.count >= Filling.allCases.count),
+            (.firstRegular, regularProgress.values.contains { $0.heartLevel >= 2 }),
+            (.fullGrill, moldCount >= 8),
+            (.stageHanRiver, isStageUnlocked(.hanRiver)),
+            (.hingeFlipMaster, hingeFlipCount >= 1)
+        ]
+
+        for (id, met) in checks where met && !unlockedAchievements.contains(id) {
+            unlockedAchievements.append(id)
+            coins += id.rewardCoins
+            emit("🏆 업적 달성: \(id.title) (+\(id.rewardCoins)원)", positive: true)
+            feedbackQueue.append(.achievement)
         }
     }
 
@@ -411,6 +543,7 @@ public struct TycoonEngine: Sendable {
         todayBurnt += 1
         combo = 0
         emit("\(filling.displayName) 붕어빵이 타버렸어요!", positive: false)
+        feedbackQueue.append(.burn)
     }
 
     private mutating func finishShift() {
@@ -430,6 +563,7 @@ public struct TycoonEngine: Sendable {
         day += 1
         shiftPhase = .daySummary(summary)
         emit("DAY \(summary.day) 마감! 총 \(summary.totalEarned)원 매출", positive: true)
+        feedbackQueue.append(.dayEnd)
     }
 
     private mutating func emit(_ message: String, positive: Bool) {

@@ -39,12 +39,27 @@ struct RootGameView: View {
                     }
             }
         }
+        .sheet(isPresented: $viewModel.isProgressionSheetPresented) {
+            NavigationStack {
+                ProgressionView(viewModel: viewModel)
+                    .navigationTitle("도감 · 스테이지 · 설정")
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("닫기") {
+                                viewModel.isProgressionSheetPresented = false
+                            }
+                        }
+                    }
+            }
+        }
     }
 
     // MARK: - Idle Lobby
 
     private var idleLobbyView: some View {
         FoldAdaptiveWorkspace(
+            simulatedPosture: viewModel.simulatedPosture,
+            onPostureChange: { viewModel.handlePostureChanged($0) },
             leadingPane: {
                 lobbyHeroCard
                     .padding(16)
@@ -82,7 +97,7 @@ struct RootGameView: View {
                 Text("붕어빵 듀오")
                     .font(.system(size: 34, weight: .heavy, design: .rounded))
                     .foregroundStyle(StallTheme.ink)
-                Text("iPhone Duo 폴더블 붕어빵 타이쿤")
+                Text("\(viewModel.engine.currentStage.emoji) \(viewModel.engine.currentStage.title) · iPhone Duo 타이쿤")
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(StallTheme.inkSecondary)
             }
@@ -90,21 +105,20 @@ struct RootGameView: View {
             HStack(spacing: 12) {
                 statPill(label: "DAY", value: "\(viewModel.engine.day)")
                 statPill(label: "보유 코인", value: viewModel.engine.coins.wonString)
-                statPill(label: "평점", value: String(format: "★ %.1f", viewModel.engine.reputation))
+                statPill(label: "업적", value: "\(viewModel.engine.unlockedAchievements.count)/\(AchievementID.allCases.count)")
             }
 
-            VStack(spacing: 8) {
-                Text("펼치면 좌측 손님 카운터 + 우측 붕어빵 틀 2분할로 쾌적하게!")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(StallTheme.inkSecondary)
-                    .multilineTextAlignment(.center)
-                Text("접으면 한 손으로 빠르게 구워보세요.")
-                    .font(.caption)
-                    .foregroundStyle(StallTheme.inkSecondary)
+            Button {
+                viewModel.isProgressionSheetPresented = true
+            } label: {
+                Label("스테이지 · 단골 · 업적 · 설정", systemImage: "trophy.fill")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(StallTheme.ink)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(StallTheme.surfaceMuted, in: RoundedRectangle(cornerRadius: 14))
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(StallTheme.surfaceMuted.opacity(0.7), in: RoundedRectangle(cornerRadius: 12))
+            .buttonStyle(.plain)
 
             Button {
                 viewModel.startShift()
@@ -147,6 +161,8 @@ struct RootGameView: View {
             }
 
             FoldAdaptiveWorkspace(
+                simulatedPosture: viewModel.simulatedPosture,
+                onPostureChange: { viewModel.handlePostureChanged($0) },
                 leadingPane: {
                     CustomerQueueView(viewModel: viewModel)
                 },
@@ -161,9 +177,9 @@ struct RootGameView: View {
     }
 
     private var topHUD: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("DAY \(viewModel.engine.day)")
+                Text("\(viewModel.engine.currentStage.emoji) D\(viewModel.engine.day)")
                     .font(.caption2.weight(.bold))
                     .foregroundStyle(StallTheme.inkSecondary)
                 Text(timeString(viewModel.engine.remainingShiftSeconds))
@@ -178,7 +194,7 @@ struct RootGameView: View {
             Divider().frame(height: 26)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("매출 / 보유")
+                Text("보유 코인")
                     .font(.caption2.weight(.bold))
                     .foregroundStyle(StallTheme.inkSecondary)
                 Text(viewModel.engine.coins.wonString)
@@ -190,27 +206,51 @@ struct RootGameView: View {
 
             if viewModel.engine.combo > 1 {
                 Text("x\(viewModel.engine.combo)")
-                    .font(.subheadline.weight(.heavy))
+                    .font(.caption.weight(.heavy))
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
                     .background(StallTheme.accentOrange, in: Capsule())
             }
+
+            Button {
+                viewModel.isSoundEnabled.toggle()
+            } label: {
+                Image(systemName: viewModel.isSoundEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(StallTheme.ink)
+                    .padding(8)
+                    .background(StallTheme.surfaceMuted, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("소리 켜기/끄기")
+
+            Button {
+                viewModel.isProgressionSheetPresented = true
+            } label: {
+                Image(systemName: "trophy.fill")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(StallTheme.ink)
+                    .padding(8)
+                    .background(StallTheme.surfaceMuted, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("도감 및 업적 열기")
 
             Button {
                 viewModel.isShopSheetPresented = true
             } label: {
                 Image(systemName: "storefront.fill")
-                    .font(.subheadline.weight(.bold))
+                    .font(.caption.weight(.bold))
                     .foregroundStyle(StallTheme.ink)
-                    .padding(9)
+                    .padding(8)
                     .background(StallTheme.surfaceMuted, in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("상점 열기")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
         .background(StallTheme.surface, in: RoundedRectangle(cornerRadius: 16))
         .shadow(color: .black.opacity(0.05), radius: 6, y: 2)
     }
