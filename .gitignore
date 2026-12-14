@@ -1,0 +1,20 @@
+# Xcode & generated project
+*.xcodeproj/
+*.xcworkspace/
+DerivedData/
+build/
+.build/
+.swiftpm/
+
+# User settings
+xcuserdata/
+*.xcuserstate
+*.moved-aside
+
+# macOS
+.DS_Store
+
+# Fastlane / signing
+*.ipa
+*.dSYM.zip
+*.dSYM

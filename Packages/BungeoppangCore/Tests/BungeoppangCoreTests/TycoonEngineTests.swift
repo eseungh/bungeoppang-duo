@@ -1,0 +1,120 @@
+import XCTest
+@testable import BungeoppangCore
+
+private struct SeededGenerator: RandomNumberGenerator {
+    private var state: UInt64
+
+    init(seed: UInt64) {
+        self.state = seed
+    }
+
+    mutating func next() -> UInt64 {
+        state = state &* 6364136223846793005 &+ 1442695040888963407
+        return state
+    }
+}
+
+final class TycoonEngineTests: XCTestCase {
+    func testFullCookFlipServeLifecycle() {
+        var rng = SeededGenerator(seed: 42)
+        var engine = TycoonEngine(saveData: PersistentSaveData(coins: 0, day: 1))
+        engine.startShift(using: &rng)
+
+        XCTAssertEqual(engine.molds.count, 4)
+        XCTAssertEqual(engine.customers.count, 2)
+
+        // Tap mold 0: empty -> batterPoured -> cookingFront(redBean)
+        engine.tapMold(id: 0)
+        XCTAssertEqual(engine.molds[0].state, .batterPoured)
+
+        engine.tapMold(id: 0)
+        if case .cookingFront(let filling, _) = engine.molds[0].state {
+            XCTAssertEqual(filling, .redBean)
+        } else {
+            XCTFail("Expected cookingFront state")
+        }
+
+        // Advance past front cook duration
+        engine.advance(by: 3.5, using: &rng)
+        XCTAssertTrue(engine.molds[0].state.isReadyToFlip)
+
+        // Flip
+        engine.tapMold(id: 0)
+        if case .cookingBack = engine.molds[0].state {
+            // OK
+        } else {
+            XCTFail("Expected cookingBack state")
+        }
+
+        // Finish baking back side
+        engine.advance(by: 3.5, using: &rng)
+        XCTAssertTrue(engine.molds[0].state.isReadyToServe)
+
+        // Serve (either directly to matching customer or placed onto rack)
+        engine.tapMold(id: 0)
+        XCTAssertTrue(engine.molds[0].state.isEmpty)
+        XCTAssertTrue(engine.todayServed > 0 || engine.totalRackCount == 1)
+    }
+
+    func testUpgradeExpandsMoldsAndIncreasesSpeed() {
+        var engine = TycoonEngine(saveData: PersistentSaveData(coins: 20_000, day: 1))
+        let boughtMold = engine.purchaseUpgrade(.extraMold)
+        XCTAssertTrue(boughtMold)
+        XCTAssertEqual(engine.moldCount, 5)
+        XCTAssertEqual(engine.molds.count, 5)
+
+        let boughtHeat = engine.purchaseUpgrade(.heatBooster)
+        XCTAssertTrue(boughtHeat)
+        XCTAssertGreaterThan(engine.heatMultiplier, 1.0)
+    }
+
+    func testUnlockFillingAndSelect() {
+        var engine = TycoonEngine(saveData: PersistentSaveData(coins: 10_000, day: 1))
+        XCTAssertFalse(engine.isUnlocked(.custard))
+
+        let unlocked = engine.unlockFilling(.custard)
+        XCTAssertTrue(unlocked)
+        XCTAssertTrue(engine.isUnlocked(.custard))
+        XCTAssertEqual(engine.selectedFilling, .custard)
+    }
+
+    func testShiftEndsWithSummaryAndIncrementsDay() {
+        var rng = SeededGenerator(seed: 7)
+        var engine = TycoonEngine(saveData: PersistentSaveData(coins: 1_000, day: 1))
+        engine.startShift(using: &rng)
+
+        engine.advance(by: 91.0, using: &rng)
+        if case .daySummary(let summary) = engine.shiftPhase {
+            XCTAssertEqual(summary.day, 1)
+            XCTAssertEqual(engine.day, 2)
+        } else {
+            XCTFail("Expected daySummary phase after shift duration elapses")
+        }
+    }
+
+    func testAutoAssistantFlipsReadyMold() {
+        var rng = SeededGenerator(seed: 99)
+        var engine = TycoonEngine(
+            saveData: PersistentSaveData(
+                coins: 0,
+                day: 1,
+                upgradeLevels: [.autoAssistant: 1]
+            )
+        )
+        engine.startShift(using: &rng)
+        engine.tapMold(id: 0)
+        engine.tapMold(id: 0)
+
+        // Cook front
+        engine.advance(by: 3.4, using: &rng)
+        XCTAssertTrue(engine.molds[0].state.isReadyToFlip)
+
+        // Assistant reacts within 1.2s
+        engine.advance(by: 1.5, using: &rng)
+        if case .cookingBack = engine.molds[0].state {
+            // OK
+        } else {
+            XCTFail("Expected auto-assistant to flip ready mold")
+        }
+    }
+}

@@ -1,0 +1,47 @@
+name: BungeoppangDuo
+options:
+  bundleIdPrefix: com.eseungh
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "16.0"
+  generateEmptyDirectories: true
+
+packages:
+  BungeoppangCore:
+    path: Packages/BungeoppangCore
+
+targets:
+  BungeoppangDuo:
+    type: application
+    platform: iOS
+    sources:
+      - path: App/Sources
+      - path: App/Resources
+        excludes:
+          - Info.plist
+    info:
+      path: App/Resources/Info.plist
+      properties:
+        CFBundleDisplayName: 붕어빵 듀오
+        CFBundleShortVersionString: "1.0.0"
+        CFBundleVersion: "1"
+        UILaunchScreen:
+          UIColorName: ""
+        UIRequiresFullScreen: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations: {}
+    dependencies:
+      - package: BungeoppangCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.eseungh.bungeoppangduo
+        SWIFT_VERSION: "5.10"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: false
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
