@@ -105,12 +105,14 @@ final class TycoonEngineTests: XCTestCase {
         engine.tapMold(id: 0)
         engine.tapMold(id: 0)
 
-        // Cook front
-        engine.advance(by: 3.4, using: &rng)
+        // Advance up to just before front finishes (autoFlipTimer resets at 3.0s while nothing is ready)
+        engine.advance(by: 3.0, using: &rng)
+        // Finish front cooking (autoFlipTimer is now 0.4s < 1.2s)
+        engine.advance(by: 0.4, using: &rng)
         XCTAssertTrue(engine.molds[0].state.isReadyToFlip)
 
-        // Assistant reacts within 1.2s
-        engine.advance(by: 1.5, using: &rng)
+        // Assistant reacts once 1.2s total elapses (0.4 + 1.0 = 1.4s >= 1.2s)
+        engine.advance(by: 1.0, using: &rng)
         if case .cookingBack = engine.molds[0].state {
             // OK
         } else {

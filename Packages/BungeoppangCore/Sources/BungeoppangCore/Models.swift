@@ -166,7 +166,7 @@ public struct CustomerOrder: Identifiable, Equatable, Sendable {
     }
 }
 
-public enum UpgradeKind: String, CaseIterable, Codable, Identifiable, Sendable {
+public enum UpgradeKind: String, CaseIterable, Codable, CodingKeyRepresentable, Identifiable, Sendable {
     case extraMold
     case heatBooster
     case premiumBatter

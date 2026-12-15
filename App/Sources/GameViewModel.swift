@@ -15,13 +15,11 @@ final class GameViewModel {
     let feedback = FeedbackManager()
 
     var isSoundEnabled: Bool {
-        get { feedback.isSoundEnabled }
-        set { feedback.isSoundEnabled = newValue }
+        didSet { feedback.isSoundEnabled = isSoundEnabled }
     }
 
     var isHapticsEnabled: Bool {
-        get { feedback.isHapticsEnabled }
-        set { feedback.isHapticsEnabled = newValue }
+        didSet { feedback.isHapticsEnabled = isHapticsEnabled }
     }
 
     private var timer: Timer?
@@ -44,6 +42,8 @@ final class GameViewModel {
     }
 
     init() {
+        self.isSoundEnabled = feedback.isSoundEnabled
+        self.isHapticsEnabled = feedback.isHapticsEnabled
         if let data = UserDefaults.standard.data(forKey: "bungeoppang_duo_save_v1"),
            let decoded = try? JSONDecoder().decode(PersistentSaveData.self, from: data) {
             self.engine = TycoonEngine(saveData: decoded)
