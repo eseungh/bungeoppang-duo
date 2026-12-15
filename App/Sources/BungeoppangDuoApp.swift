@@ -1,6 +1,7 @@
 import SwiftUI
 
 @main
+@MainActor
 struct BungeoppangDuoApp: App {
     @State private var viewModel = GameViewModel()
 

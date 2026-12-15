@@ -25,11 +25,15 @@ targets:
         CFBundleDisplayName: 붕어빵 듀오
         CFBundleShortVersionString: "1.0.0"
         CFBundleVersion: "1"
-        UILaunchScreen:
-          UIColorName: ""
+        UILaunchScreen: {}
         UIRequiresFullScreen: false
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         UIApplicationSceneManifest:
@@ -37,6 +41,7 @@ targets:
           UISceneConfigurations: {}
     dependencies:
       - package: BungeoppangCore
+        product: BungeoppangCore
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.eseungh.bungeoppangduo
@@ -45,3 +50,21 @@ targets:
         SUPPORTS_MACCATALYST: false
         MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+
+schemes:
+  BungeoppangDuo:
+    build:
+      targets:
+        BungeoppangDuo: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release

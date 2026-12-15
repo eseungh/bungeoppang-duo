@@ -5,24 +5,27 @@ import Observation
 @MainActor
 @Observable
 final class GameViewModel {
-    private(set) var engine: TycoonEngine
+    private(set) var engine: TycoonEngine = TycoonEngine()
     var compactTab: CompactTab = .grill
     var isShopSheetPresented: Bool = false
     var isProgressionSheetPresented: Bool = false
     var currentPosture: FoldPosture = .closed
     var simulatedPosture: FoldPosture? = nil
 
+    @ObservationIgnored
     let feedback = FeedbackManager()
 
-    var isSoundEnabled: Bool {
+    var isSoundEnabled: Bool = true {
         didSet { feedback.isSoundEnabled = isSoundEnabled }
     }
 
-    var isHapticsEnabled: Bool {
+    var isHapticsEnabled: Bool = true {
         didSet { feedback.isHapticsEnabled = isHapticsEnabled }
     }
 
+    @ObservationIgnored
     private var timer: Timer?
+    @ObservationIgnored
     private let saveKey = "bungeoppang_duo_save_v1"
 
     enum CompactTab: String, CaseIterable, Identifiable {
@@ -42,13 +45,14 @@ final class GameViewModel {
     }
 
     init() {
-        self.isSoundEnabled = feedback.isSoundEnabled
-        self.isHapticsEnabled = feedback.isHapticsEnabled
+        let savedSound = feedback.isSoundEnabled
+        let savedHaptics = feedback.isHapticsEnabled
+        self.isSoundEnabled = savedSound
+        self.isHapticsEnabled = savedHaptics
+
         if let data = UserDefaults.standard.data(forKey: "bungeoppang_duo_save_v1"),
            let decoded = try? JSONDecoder().decode(PersistentSaveData.self, from: data) {
             self.engine = TycoonEngine(saveData: decoded)
-        } else {
-            self.engine = TycoonEngine()
         }
     }
 

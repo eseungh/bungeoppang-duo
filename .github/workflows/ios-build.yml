@@ -7,28 +7,27 @@ on:
     branches: [main]
   workflow_dispatch:
 
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  core-tests:
-    name: BungeoppangCore SwiftPM Tests
+  test-and-build:
+    name: SwiftPM Tests & iOS Simulator Build
     runs-on: macos-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Run SwiftPM unit tests
+      - name: Run BungeoppangCore SwiftPM unit tests
         working-directory: Packages/BungeoppangCore
         run: swift test --parallel
 
-  ios-app-build:
-    name: XcodeGen & iOS Simulator Build
-    runs-on: macos-latest
-    needs: core-tests
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Ensure XcodeGen is installed
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
 
       - name: Generate Xcode project
         run: xcodegen generate
